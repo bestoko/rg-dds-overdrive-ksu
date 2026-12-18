@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.2
+
+- Overdrive now keeps its setting across a firmware change. v0.2.1 switched it off once, which meant it was certain not to run on new firmware that might be fine. A change of firmware is still noted in the log.
+
 ## v0.2.1
 
 - If the firmware version changes (an update, then rooting again), overdrive is switched off once at the next boot and stays loaded. Turn it back on with the tile when you're happy the new firmware behaves.

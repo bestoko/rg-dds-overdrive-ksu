@@ -14,16 +14,12 @@ if [ -n "$SIZE" ] && [ "$SIZE" -gt 1000000 ] && ! cmp -s "$STOCK" "$REAL"; then
     && /system/bin/log -t ddsod "refreshed compositor copy from firmware"
 fi
 
-# If the firmware has changed since overdrive was last running (an update, then rooting
-# again), leave the hook loaded but switch overdrive off, once. Nobody has tested the new
-# firmware, so the owner turns it back on with the tile and it then stays on.
+# Note a firmware change in the log. Settings are left alone: overdrive keeps whatever
+# state it had, and the watchdog in service.sh deals with a compositor that will not start.
 FW=$(getprop ro.build.display.id)
 STAMP=$MODDIR/firmware
 if [ -n "$FW" ] && [ "$(cat "$STAMP" 2>/dev/null)" != "$FW" ]; then
-  if [ -f "$STAMP" ] && [ "$(resetprop -p persist.ddsod.mode)" = "3" ]; then
-    resetprop -p persist.ddsod.mode 1
-    /system/bin/log -t ddsod "firmware changed to $FW, overdrive switched off until turned on again"
-  fi
+  [ -f "$STAMP" ] && /system/bin/log -t ddsod "firmware changed from $(cat "$STAMP") to $FW"
   echo "$FW" > "$STAMP"
 fi
 
