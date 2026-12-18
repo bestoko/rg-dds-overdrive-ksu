@@ -26,6 +26,7 @@ set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 
 FW=$(getprop ro.build.display.id)
+echo "$FW" > "$MODPATH/firmware"   # post-fs-data.sh switches overdrive off if this changes
 if [ -z "$(getprop persist.ddsod.mode)" ]; then
   if [ "$FW" = "$TESTED_FW" ]; then
     setprop persist.ddsod.mode 3

@@ -1,6 +1,6 @@
 id=ddsod
 name=RG DDS Overdrive
-version=v0.2.0
-versionCode=2
+version=v0.2.1
+versionCode=3
 author=ctyldsley
 description=System-wide LCD overdrive for the Anbernic RG DDS, applied inside SurfaceFlinger with no added latency.

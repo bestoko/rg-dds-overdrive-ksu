@@ -55,7 +55,7 @@ This replaces the launcher for Android's compositor (SurfaceFlinger), which is a
 ## Install
 
 1. Root the device with Magisk if you haven't already ([guide](docs/rooting.md)).
-2. Download `rg-dds-overdrive-v0.2.0.zip` and `ddsod-tile.apk` from [Releases](https://github.com/ctyldsley/rg-dds-overdrive/releases/latest).
+2. Download `rg-dds-overdrive-v0.2.1.zip` and `ddsod-tile.apk` from [Releases](https://github.com/ctyldsley/rg-dds-overdrive/releases/latest).
 3. In the Magisk app go to Modules > Install from storage, pick the zip, then reboot.
 4. Install `ddsod-tile.apk`, edit your Quick Settings and add the **Overdrive** tile.
 5. Tap the tile. Magisk should ask whether to give it root the first time - allow it.
@@ -63,8 +63,8 @@ This replaces the launcher for Android's compositor (SurfaceFlinger), which is a
 Or from a computer:
 
 ```
-adb push rg-dds-overdrive-v0.2.0.zip /data/local/tmp/
-adb shell su -c "magisk --install-module /data/local/tmp/rg-dds-overdrive-v0.2.0.zip"
+adb push rg-dds-overdrive-v0.2.1.zip /data/local/tmp/
+adb shell su -c "magisk --install-module /data/local/tmp/rg-dds-overdrive-v0.2.1.zip"
 adb reboot
 adb install ddsod-tile.apk
 adb shell cmd statusbar add-tile io.github.ctyldsley.ddsod/.OdTile
@@ -107,6 +107,20 @@ Panels vary, so the table from my unit may not be the best one for yours. Measur
 The binary file can go straight into the installed module as `/data/adb/modules/ddsod/system/etc/ddsod_lut.bin` and is picked up at the next reboot, so you can try a table without rebuilding anything (reinstalling the module removes it). The steps are written up in [docs/findings.md](docs/findings.md#calibrating-the-table).
 
 If you do calibrate a unit, please share the table. Two or three from different devices would show how much panels really vary.
+
+## Firmware updates
+
+**A firmware update removes root, and overdrive stops until you root again.** That part is safe - without Magisk nothing loads the module, and the device boots as stock.
+
+**Only V1.5.25 has been tested.** I haven't seen an Anbernic update for this device yet, so I don't know whether one will install over a rooted device, or whether the hook will still work afterwards. What happens once you've rooted again:
+
+- The module copies the new firmware's compositor by itself at boot, so it isn't left running an old one.
+- It notices the firmware version has changed and switches overdrive off, once. The hook stays loaded. Turn it back on with the tile and check the picture looks right.
+- If the compositor won't start with the hook, the watchdog backs it out (see below).
+
+A small update on the same Android version will probably be fine. A jump to a new Android version could break the hook in ways the watchdog can't see, such as a picture that boots but looks wrong. If that happens, switch it off with the tile and please open an issue.
+
+**Root again with the new firmware's own `init_boot`.** Never flash the patched image from the old firmware onto the new one. The steps are in [docs/rooting.md](docs/rooting.md).
 
 ## If something goes wrong
 

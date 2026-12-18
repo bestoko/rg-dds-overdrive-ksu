@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1
+
+- If the firmware version changes (an update, then rooting again), overdrive is switched off once at the next boot and stays loaded. Turn it back on with the tile when you're happy the new firmware behaves.
+- New: `test-pattern/motion.html`, a moving-object pattern for filming on/off comparisons.
+- README: what to expect from firmware updates.
+
 ## v0.2.0
 
 - Overdrive now uses a table measured on the panel (previous level x new level) instead of two fixed gains. The overshoot on small brightening steps has gone.
