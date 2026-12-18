@@ -161,14 +161,14 @@ Things I learned doing it:
 
 ## Performance and power
 
-**Frame timing.** Android's own frame statistics over 10 seconds of the test pattern with overdrive on: 604 frames, 0 missed, 0 janky, 2.2 ms average render time in the compositor.
+**Frame timing.** Android's own frame statistics over 10 seconds of the test pattern with overdrive on: 602 frames, 0 missed, 0 janky, 1.2 ms average render time in the compositor (v0.2. The same test on v0.1 gave 604 frames, 0 missed, 2.2 ms).
 
 **GPU.** Read from the Adreno driver's busy counter while Chrome showed the pattern full screen at 60 fps:
 
 | | GPU busy |
 |---|---|
 | Overdrive off | 3.0-3.3% |
-| Overdrive on | 8.2-9.1% |
+| Overdrive on | 8.2-9.1% (v0.1), 8.7-8.8% (v0.2) |
 | Static home screen, either way | 0% |
 
 The GPU reported a clock of 736 MHz throughout, out of a maximum of 950 MHz.

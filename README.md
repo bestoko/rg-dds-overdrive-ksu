@@ -19,7 +19,7 @@ It needs root, and so far it's been tested on one device running firmware V1.5.2
 | Black to white | 13 ms | no change |
 | White to black | 26 ms | no change |
 
-Times are to 90% of the new level. I filmed a test pattern with a phone in slow motion, with half the screen corrected and the other half left alone in the same shot, then tracked the brightness of each band frame by frame. A phone camera isn't lab equipment and the figures move by a few milliseconds from clip to clip, so read these as a fair before and after, not as certified figures.
+Times are to 90% of the new level. I filmed a test pattern with a phone in slow motion, with half the screen corrected and the other half left alone in the same shot, then tracked the brightness of each band frame by frame. A phone camera isn't lab equipment and the figures move by a few milliseconds from clip to clip, so read these as a fair before and after, not as certified figures. Both columns come from the same split-screen clips, which is why the black and white rows differ a little from the stock measurements in [docs/findings.md](docs/findings.md).
 
 The correction comes from a table measured on the panel itself - for every pair of start and end levels, the value that lands the pixel on target after exactly one frame. The dark grey to mid grey step overshot by about 3% on film. Nothing else overshot or undershot by more than the uncorrected half of the screen did.
 
@@ -29,7 +29,7 @@ Both screens get the same table. I measured it on the top screen and haven't fil
 
 ## What it costs
 
-Rough estimates, measured on one device. Good enough to tell you whether to worry, which I don't think you need to.
+Rough estimates, measured on one device. The GPU and frame figures are from v0.2. The power figures are from v0.1 and I haven't repeated them - the GPU load came out the same, so I'd expect the power to as well. Good enough to tell you whether to worry, which I don't think you need to.
 
 | | Overdrive off | Overdrive on |
 |---|---|---|
@@ -40,7 +40,7 @@ Rough estimates, measured on one device. Good enough to tell you whether to worr
 
 - **GPU.** The correction is two full-screen passes per frame at 720x1200, plus the compositor drawing on the GPU instead of using hardware overlays. On a pattern that changes the whole screen every frame, that took the GPU from about 3% busy to 8-9%. When nothing on screen is changing no frames are drawn at all, so a static screen costs nothing.
 - **Battery.** Five back-to-back comparisons put the extra draw between nothing and 0.3 W, mostly around 0.1 W. The whole device was pulling 2-3 W during that test, and about 9 W with the CPU pinned. So I'd estimate somewhere between 1% and 5% of battery life depending on what you're running - roughly 15 to 30 minutes off a full charge of light use, and a couple of minutes off a heavy session. That assumes the 6,116 mAh the battery reports and a typical cell voltage, so it's a ballpark.
-- **Input lag.** None added, by design. The frame is corrected in place before it leaves the compositor and goes out in the same refresh it always would have. Over a 10 second run of the test pattern, 604 frames were drawn with none missed and none late, and the compositor averaged 2.2 ms of work per frame. I haven't measured end-to-end latency with a proper tester.
+- **Input lag.** None added, by design. The frame is corrected in place before it leaves the compositor and goes out in the same refresh it always would have. Over a 10 second run of the test pattern, 602 frames were drawn with none missed and none late, and the compositor averaged 1.2 ms of work per frame. I haven't measured end-to-end latency with a proper tester.
 
 What I haven't tested yet is a heavy emulator (PS2, Switch) that's already using most of the GPU. The cost should stay small at this resolution, but that's a prediction. The tile below makes it easy to compare for yourself.
 
