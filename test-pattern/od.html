@@ -1,0 +1,19 @@
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
+.b{position:absolute;left:0;width:100%;height:24%}
+#a{top:0}#b{top:25%}#c{top:50%}#d{top:75%;height:12%;background:#fff}
+#t{position:absolute;right:4px;top:2px;color:#f00;font:12px monospace;z-index:9}</style>
+<div id=a class=b></div><div id=b class=b></div><div id=c class=b></div><div id=d class=b></div><div id=t></div>
+<script>
+// All three bands flip between grey 64 and grey 160 every HALF frames.
+// a: plain.  b: first frame after a flip overshoots to 208 / 24.  c: overshoots to 255 / 0.
+const HALF=5, LO=64, HI=160, od=[[LO,HI],[24,208],[0,255]];
+const els=['a','b','c'].map(i=>document.getElementById(i)), t=document.getElementById('t');
+const g=v=>'rgb('+v+','+v+','+v+')';
+let n=0;
+function f(){ const s=Math.floor(n/HALF)%2, first=(n%HALF)==0;
+  els.forEach((e,i)=>{ e.style.background=g(first? od[i][s] : (s?HI:LO)); });
+  if(n%60==0)t.textContent=n; n++; requestAnimationFrame(f);}
+requestAnimationFrame(f);
+document.body.onclick=()=>document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+</script>

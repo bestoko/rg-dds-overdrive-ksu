@@ -1,0 +1,19 @@
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
+.b{position:absolute;left:0;width:100%;height:22%}
+#a{top:0}#b{top:22%}#c{top:44%}#d{top:66%;height:10%;background:#fff}
+#m{position:absolute;top:78%;height:22%;width:100%;background:#303030}
+#k{position:absolute;top:10%;height:80%;width:60px;background:#fff}
+#t{position:absolute;right:4px;top:2px;color:#f00;font:12px monospace;z-index:9}</style>
+<div id=a class=b></div><div id=b class=b></div><div id=c class=b></div><div id=d class=b></div>
+<div id=m><div id=k></div></div><div id=t></div>
+<script>
+// Bands flip every HALF frames: a black<->white, b 25%<->63% grey, c 50%<->75% grey. d = steady white reference.
+const HALF=5, pairs=[['#000','#fff'],['#404040','#a0a0a0'],['#808080','#c0c0c0']];
+const els=['a','b','c'].map(i=>document.getElementById(i)), k=document.getElementById('k'), t=document.getElementById('t');
+let n=0,x=0;
+function f(){ const s=Math.floor(n/HALF)%2; els.forEach((e,i)=>e.style.background=pairs[i][s]);
+  x=(x+12)%(innerWidth+60); k.style.transform='translateX('+(x-60)+'px)'; if(n%60==0)t.textContent=n; n++; requestAnimationFrame(f);}
+requestAnimationFrame(f);
+document.body.onclick=()=>document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+</script>

@@ -1,0 +1,1 @@
+allow surfaceflinger system_file file { read open getattr map execute execute_no_trans }

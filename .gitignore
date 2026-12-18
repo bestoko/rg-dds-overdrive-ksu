@@ -1,0 +1,11 @@
+out/
+tile/build/
+*.keystore
+*.idsig
+__pycache__/
+*.img
+*.melf
+*.apk
+*.zip
+*.raw
+*.mp4
