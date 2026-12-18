@@ -46,7 +46,7 @@ What I haven't tested yet is a heavy emulator (PS2, Switch) that's already using
 
 ## Before you start
 
-- An Anbernic RG DDS on firmware **V1.5.25**. On any other firmware the module still installs, but it leaves overdrive switched off until you turn it on yourself.
+- An Anbernic RG DDS on firmware **V1.5.25**. That's the only version I've tested. The module installs and switches on the same way on any other firmware, and the installer tells you if yours isn't the tested one.
 - **Root with Magisk.** The bootloader on my unit came unlocked from the factory, which makes this fairly painless - see [docs/rooting.md](docs/rooting.md).
 - A computer with `adb` is handy but not essential once you're rooted.
 
@@ -55,7 +55,7 @@ This replaces the launcher for Android's compositor (SurfaceFlinger), which is a
 ## Install
 
 1. Root the device with Magisk if you haven't already ([guide](docs/rooting.md)).
-2. Download `rg-dds-overdrive-v0.2.2.zip` and `ddsod-tile.apk` from [Releases](https://github.com/ctyldsley/rg-dds-overdrive/releases/latest).
+2. Download `rg-dds-overdrive-v0.2.3.zip` and `ddsod-tile.apk` from [Releases](https://github.com/ctyldsley/rg-dds-overdrive/releases/latest).
 3. In the Magisk app go to Modules > Install from storage, pick the zip, then reboot.
 4. Install `ddsod-tile.apk`, edit your Quick Settings and add the **Overdrive** tile.
 5. Tap the tile. Magisk should ask whether to give it root the first time - allow it.
@@ -63,8 +63,8 @@ This replaces the launcher for Android's compositor (SurfaceFlinger), which is a
 Or from a computer:
 
 ```
-adb push rg-dds-overdrive-v0.2.2.zip /data/local/tmp/
-adb shell su -c "magisk --install-module /data/local/tmp/rg-dds-overdrive-v0.2.2.zip"
+adb push rg-dds-overdrive-v0.2.3.zip /data/local/tmp/
+adb shell su -c "magisk --install-module /data/local/tmp/rg-dds-overdrive-v0.2.3.zip"
 adb reboot
 adb install ddsod-tile.apk
 adb shell cmd statusbar add-tile io.github.ctyldsley.ddsod/.OdTile
@@ -80,7 +80,7 @@ Everything is controlled by system properties, if you'd rather use a terminal (`
 
 | Property | What it does | Default |
 |---|---|---|
-| `persist.ddsod.mode` | `0` hook not loaded (applies at next boot), `1` loaded but off, `2` logging only, `3` overdrive on | `3` on V1.5.25, otherwise `1` |
+| `persist.ddsod.mode` | `0` hook not loaded (applies at next boot), `1` loaded but off, `2` logging only, `3` overdrive on | `3` |
 | `persist.ddsod.rise` | Strength of the correction for pixels getting brighter, as a percentage of the measured table | `100` |
 | `persist.ddsod.fall` | The same for pixels getting darker | `115` |
 | `persist.ddsod.split` | `1` corrects only half of each screen, for side-by-side comparisons | `0` |
@@ -115,7 +115,7 @@ If you do calibrate a unit, please share the table. Two or three from different 
 **Only V1.5.25 has been tested.** I haven't seen an Anbernic update for this device yet, so I don't know whether one will install over a rooted device, or whether the hook will still work afterwards. What happens once you've rooted again:
 
 - The module copies the new firmware's compositor by itself at boot, so it isn't left running an old one.
-- Overdrive keeps whatever setting it had. If it was on, it's on.
+- Overdrive keeps whatever setting it had. If it was on, it's on. You don't need to reinstall the module or download a new version - it stays on the device through the update and comes back when root does.
 - If the compositor won't start with the hook, the watchdog backs it out (see below).
 
 A small update on the same Android version will probably be fine. A jump to a new Android version could break the hook in ways the watchdog can't see, such as a picture that boots but looks wrong. If that happens, switch it off with the tile and please open an issue. If the screen is too broken to reach the tile, `adb shell su -c "setprop persist.ddsod.mode 0"` and a reboot stops the hook loading, and flashing the stock `init_boot` removes root and the module with it.

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.3
+
+- A fresh install now switches overdrive on whatever the firmware version, with a note in the installer if it isn't the tested one. Before, it was left off on anything but V1.5.25.
+
 ## v0.2.2
 
 - Overdrive now keeps its setting across a firmware change. v0.2.1 switched it off once, which meant it was certain not to run on new firmware that might be fine. A change of firmware is still noted in the log.

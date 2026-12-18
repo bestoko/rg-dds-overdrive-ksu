@@ -28,14 +28,11 @@ set_perm "$MODPATH/uninstall.sh" 0 0 0755
 FW=$(getprop ro.build.display.id)
 echo "$FW" > "$MODPATH/firmware"   # post-fs-data.sh logs it if this changes
 if [ -z "$(getprop persist.ddsod.mode)" ]; then
-  if [ "$FW" = "$TESTED_FW" ]; then
-    setprop persist.ddsod.mode 3
-    ui_print "- Overdrive will be ON after the reboot"
-  else
-    setprop persist.ddsod.mode 1
-    ui_print "- Firmware $FW has not been tested (only $TESTED_FW has)"
-    ui_print "- Overdrive is loaded but OFF. Turn it on with the tile, or:"
-    ui_print "    su -c setprop persist.ddsod.mode 3"
+  setprop persist.ddsod.mode 3
+  ui_print "- Overdrive will be ON after the reboot"
+  if [ "$FW" != "$TESTED_FW" ]; then
+    ui_print "- Note: firmware $FW has not been tested (only $TESTED_FW has)."
+    ui_print "  If the picture looks wrong, use the off switch below."
   fi
 else
   ui_print "- Keeping your existing setting (mode $(getprop persist.ddsod.mode))"
