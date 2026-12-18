@@ -76,7 +76,9 @@ So the panel responds well to overdrive, and it wants different treatment in eac
 
 ## Results with the module
 
-Gains at their defaults (rise 50, fall 70), half the screen corrected and half not, filmed in one shot:
+### v0.1: two fixed gains
+
+The first version used `output = current + gain x (current - previous)` with one gain for brightening (0.5) and one for darkening (0.7). Half the screen corrected and half not, filmed in one shot:
 
 | Transition | Uncorrected | Corrected |
 |---|---|---|
@@ -86,7 +88,76 @@ Gains at their defaults (rise 50, fall 70), half the screen corrected and half n
 | 192 > 128 | about 40 ms | 16 ms |
 | Black <> white | unchanged | unchanged |
 
-The darkening transitions showed no undershoot.
+The darkening transitions showed no undershoot. The 11% overshoot is what a single gain gets you: right for a big step, too much for a small one.
+
+### v0.2: measured table
+
+The same comparison with the table described below, at the default strengths (rise 100, fall 115):
+
+| Transition | Uncorrected | Corrected |
+|---|---|---|
+| 64 > 160 | 24 ms | 8 ms |
+| 128 > 192 | 30 ms | 12 ms |
+| 160 > 64 | 35 ms | 13 ms |
+| 192 > 128 | 40 ms | 13 ms |
+| Black > white | 13 ms | 12 ms |
+| White > black | 26 ms | 28 ms |
+
+The 64 > 160 step overshot by about 3%. Nothing else overshot or undershot by more than the uncorrected half did, which is the noise of the measurement.
+
+The 128 > 192 step is slower than v0.1 on paper. v0.1 got there in 6 ms by racing past the target, and the table is built to arrive on target at the end of one frame instead.
+
+These come from two clips, one for the brightening steps and one for the darkening steps. The uncorrected figures differ by a few milliseconds from the v0.1 clip and from the stock table further up, which is the camera and its exposure, not the panel.
+
+## Calibrating the table
+
+[`test-pattern/cal.html`](../test-pattern/cal.html) is a 9x9 grid. Each row rests at one grey level (0, 32, 64 ... 255) and, every fifth frame, each cell shows its column's level for a single frame. That's 72 start and drive pairs in one shot. The nine cells on the diagonal never change, so they give the camera's reading for each steady level.
+
+The measurement that matters is how far a pixel gets in one frame. From a start level `s`, driven at `d` for one refresh, it reaches some level `R(s, d)`. For my top panel:
+
+| Start | d=0 | 32 | 64 | 96 | 128 | 160 | 192 | 224 | 255 |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 0 | 13 | 34 | 48 | 62 | 78 | 103 | 145 | 214 |
+| 64 | 21 | 43 | 64 | 81 | 102 | 120 | 146 | 188 | 245 |
+| 128 | 45 | 69 | 92 | 113 | 128 | 152 | 173 | 203 | 251 |
+| 192 | 76 | 95 | 117 | 133 | 156 | 173 | 192 | 216 | 254 |
+| 255 | 116 | 134 | 159 | 174 | 191 | 202 | 217 | 233 | 255 |
+
+Read the first row as: a black pixel driven at full white for one frame only gets to about level 214. That's the black to white limit in one number.
+
+The overdrive table is `R` turned around. For a pixel going from `s` to `e`, drive whatever `d` gives `R(s, d) = e`:
+
+| From | to 0 | 32 | 64 | 96 | 128 | 160 | 192 | 224 | 255 |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 0 | 61 | 132 | 183 | 211 | 231 | 245 | 255 | 255 |
+| 64 | 0 | 16 | 64 | 119 | 170 | 203 | 226 | 244 | 255 |
+| 128 | 0 | 0 | 25 | 70 | 128 | 173 | 213 | 238 | 255 |
+| 192 | 0 | 0 | 0 | 33 | 86 | 135 | 192 | 230 | 255 |
+| 255 | 0 | 0 | 0 | 0 | 22 | 66 | 132 | 206 | 255 |
+
+The full 9x9 version is in [`tools/lut9-top-panel.json`](../tools/lut9-top-panel.json). It agrees with the hand test above, which found that 64 > 160 wanted a frame at about 208 (the table says 203).
+
+To do it yourself:
+
+1. Turn overdrive off (`persist.ddsod.mode 1`). This matters - otherwise you're measuring the corrected panel.
+2. Serve `test-pattern/`, open `cal.html` in Chrome on the DDS and tap it to go full screen.
+3. Film it in slow motion with the grid filling the frame.
+4. Crop to the screen and write raw greyscale frames:
+
+   ```
+   ffmpeg -i clip.mp4 -vf "crop=W:H:X:Y,format=gray" -f rawvideo cal.raw
+   ```
+5. Run `python3 tools/calibrate.py cal.raw --size WxH --corners "..." --dump` to print a few cell traces, and pick a frame range where the cells are resting and one that contains a flash.
+6. Run it again with `--rest` and `--pulse` to write the table, then `python3 tools/make_lut.py table.json src/lut.h ddsod_lut.bin`.
+7. Rebuild, or copy `ddsod_lut.bin` to `/data/adb/modules/ddsod/system/etc/` and reboot.
+
+Things I learned doing it:
+
+- My phone's slow-motion clips are mostly real-time footage with only about 140 ms of true high-speed capture in the middle. The pattern repeats every 83 ms so that any such window contains a complete flash.
+- The screen is scanned from one side to the other, so cells on one side flash up to a frame earlier than cells on the other. The script takes each cell's own peak.
+- Cells haven't fully settled between flashes, mostly the dark ones. The script measures where each cell really started from instead of assuming the nominal level.
+- Brightness isn't even across the picture when you film at an angle. The script corrects for it with a simple model, and changing that model's main assumption moved table entries by about 2 levels on average and 13 at most.
+- The table as measured was a little gentle on falls to dark greys (27 ms for 160 > 64). Raising the fall strength to 115% fixed that without causing undershoot, and that's now the default. Dark levels are where a phone camera is least trustworthy, so I'd expect that to be the weak spot in anyone's calibration.
 
 ## Performance and power
 
@@ -135,7 +206,7 @@ If you maintain a ROM for this device and want to build overdrive in properly:
 - Everything has to be composed on the GPU while it's active. Layers sent to hardware overlays bypass it.
 - After any corrected frame, schedule one more, or the overshoot stays on screen when motion stops.
 - Don't feed corrected frames back in as "previous".
-- Rise and fall need different strengths on this panel. A per-level table would beat the two gains used here.
+- Use a table indexed by start and end level, not a single gain. The one measured here is in `tools/lut9-top-panel.json`.
 - The cost at these resolutions is small - see the numbers above.
 
 [how-it-works.md](how-it-works.md) covers how the module does each of these from outside the compositor.

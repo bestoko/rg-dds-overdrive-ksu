@@ -1,0 +1,12 @@
+# Changelog
+
+## v0.2.0
+
+- Overdrive now uses a table measured on the panel (previous level x new level) instead of two fixed gains. The overshoot on small brightening steps has gone.
+- `persist.ddsod.rise` and `persist.ddsod.fall` are now strengths as a percentage of the table. Defaults are 100 and 115. If you set these on v0.1, clear them or set them again.
+- A replacement table can be loaded from `system/etc/ddsod_lut.bin` in the module without rebuilding.
+- New: `test-pattern/cal.html`, `tools/calibrate.py` and `tools/make_lut.py` for calibrating your own unit.
+
+## v0.1.0
+
+- First release: system-wide overdrive inside SurfaceFlinger, Quick Settings tile, watchdog.

@@ -43,12 +43,12 @@ Just before that fence is created, with the frame fully drawn, the library:
 3. Draws over the frame in place with a small shader:
 
    ```
-   difference = current - previous
-   gain       = difference > 0 ? rise : fall
-   output     = clamp(current + gain x difference)
+   target   = table[previous][current]      (per colour channel)
+   strength = current > previous ? rise : fall
+   output   = clamp(current + strength x (target - current))
    ```
 
-   Pixels that haven't changed are skipped.
+   Pixels that haven't changed are skipped. The table is a 32x32 texture measured on the panel - see [findings.md](findings.md#calibrating-the-table).
 4. Keeps the uncorrected copy as "previous" for next time.
 5. Restores the GL state.
 
@@ -81,10 +81,11 @@ The helper thread checks `persist.ddsod.mode` twice a second, which is how the Q
 - If the compositor crashes three times in the first couple of minutes after boot, the watchdog sets the mode to 0, so the hook isn't loaded on the next start.
 - If the compositor isn't running at all for about 40 seconds, the watchdog disables the whole module and reboots.
 - The installer refuses to run on anything that isn't an RG DDS, and leaves overdrive off on firmware it hasn't been tested with.
+- A wrong-sized or missing table file is ignored and the built-in table is used.
 - The library only touches buffers that are exactly 720x1200 or 720x960, and only on the first graphics context it sees.
 
 ## What a better version looks like
 
 A preload hook is the right tool for a module, but it isn't how you'd build this into a ROM. With the SurfaceFlinger source you'd add the pass as a final step in the renderer, keep the previous frame per display, and schedule the follow-up frame directly. No launcher, no intercepted calls, no debug transactions.
 
-The other improvement is the correction itself. Two fixed gains are crude. A lookup table indexed by start and end level, measured per panel, is how it's done properly, and it would fit in a small texture.
+The table could be better too. It was measured with greys on one panel, at one temperature, and it's shared by both screens. A table per panel, and possibly per colour channel, is where a ROM could go further.

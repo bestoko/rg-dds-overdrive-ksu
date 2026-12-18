@@ -4,7 +4,7 @@ The Anbernic RG DDS has slow screens. Anything that moves leaves a trail of ghos
 
 This is a system-wide fix - a Magisk module that adds LCD overdrive inside Android's own compositor. It works in every app and every emulator, there are no per-game shaders to set up, and it doesn't add a frame of input lag.
 
-On my unit, grey-to-grey transitions went from 26-40 ms down to 6-16 ms. One refresh at 60 Hz is 16.7 ms, so those transitions now finish inside a single frame instead of smearing across two or three.
+On my unit, grey-to-grey transitions went from 24-40 ms down to 8-13 ms. One refresh at 60 Hz is 16.7 ms, so those transitions now finish inside a single frame instead of smearing across two or three.
 
 It needs root, and so far it's been tested on one device running firmware V1.5.25. Treat it as early work - the measurements are good, but I'd like more people to try it and report back.
 
@@ -12,21 +12,20 @@ It needs root, and so far it's been tested on one device running firmware V1.5.2
 
 | Transition | Stock | With overdrive |
 |---|---|---|
-| Dark grey to mid grey (64 > 160) | 33 ms | 7 ms |
-| Mid grey to light grey (128 > 192) | 26 ms | about 6 ms |
-| Mid grey to dark grey (160 > 64) | 38 ms | 15 ms |
-| Light grey to mid grey (192 > 128) | about 40 ms | 16 ms |
-| Black to white | 17 ms | no change |
-| White to black | 23 ms | no change |
+| Dark grey to mid grey (64 > 160) | 24 ms | 8 ms |
+| Mid grey to light grey (128 > 192) | 30 ms | 12 ms |
+| Mid grey to dark grey (160 > 64) | 35 ms | 13 ms |
+| Light grey to mid grey (192 > 128) | 40 ms | 13 ms |
+| Black to white | 13 ms | no change |
+| White to black | 26 ms | no change |
 
-Times are to 90% of the new level. I filmed a test pattern with a phone in slow motion, with half the screen corrected and the other half left alone in the same shot, then tracked the brightness of each band frame by frame. A phone camera isn't lab equipment, so read these as a fair before and after, not as certified figures.
+Times are to 90% of the new level. I filmed a test pattern with a phone in slow motion, with half the screen corrected and the other half left alone in the same shot, then tracked the brightness of each band frame by frame. A phone camera isn't lab equipment and the figures move by a few milliseconds from clip to clip, so read these as a fair before and after, not as certified figures.
 
-Two limits worth knowing about:
+The correction comes from a table measured on the panel itself - for every pair of start and end levels, the value that lands the pixel on target after exactly one frame. The dark grey to mid grey step overshot by about 3% on film. Nothing else overshot or undershot by more than the uncorrected half of the screen did.
 
-- **Black to white and white to black don't improve.** Overdrive works by briefly pushing a pixel past its target, and you can't push past full black or full white.
-- **Small brightening steps overshoot slightly** on the default settings (about 11% on the mid grey to light grey step). The gains are adjustable - see [Tuning](#tuning).
+One limit worth knowing about: **black to white and white to black don't improve.** Overdrive works by briefly pushing a pixel past its target, and you can't push past full black or full white. Anything starting from or heading to the extremes gets less help than the mid greys do.
 
-Both screens get the same correction with the same settings. I tuned it on the top screen and haven't filmed the bottom one yet, so the bottom panel's numbers are an assumption for now.
+Both screens get the same table. I measured it on the top screen and haven't filmed the bottom one yet, so the bottom panel's numbers are an assumption for now.
 
 ## What it costs
 
@@ -56,7 +55,7 @@ This replaces the launcher for Android's compositor (SurfaceFlinger), which is a
 ## Install
 
 1. Root the device with Magisk if you haven't already ([guide](docs/rooting.md)).
-2. Download `rg-dds-overdrive-v0.1.0.zip` and `ddsod-tile.apk` from [Releases](https://github.com/ctyldsley/rg-dds-overdrive/releases/latest).
+2. Download `rg-dds-overdrive-v0.2.0.zip` and `ddsod-tile.apk` from [Releases](https://github.com/ctyldsley/rg-dds-overdrive/releases/latest).
 3. In the Magisk app go to Modules > Install from storage, pick the zip, then reboot.
 4. Install `ddsod-tile.apk`, edit your Quick Settings and add the **Overdrive** tile.
 5. Tap the tile. Magisk should ask whether to give it root the first time - allow it.
@@ -64,8 +63,8 @@ This replaces the launcher for Android's compositor (SurfaceFlinger), which is a
 Or from a computer:
 
 ```
-adb push rg-dds-overdrive-v0.1.0.zip /data/local/tmp/
-adb shell su -c "magisk --install-module /data/local/tmp/rg-dds-overdrive-v0.1.0.zip"
+adb push rg-dds-overdrive-v0.2.0.zip /data/local/tmp/
+adb shell su -c "magisk --install-module /data/local/tmp/rg-dds-overdrive-v0.2.0.zip"
 adb reboot
 adb install ddsod-tile.apk
 adb shell cmd statusbar add-tile io.github.ctyldsley.ddsod/.OdTile
@@ -82,20 +81,32 @@ Everything is controlled by system properties, if you'd rather use a terminal (`
 | Property | What it does | Default |
 |---|---|---|
 | `persist.ddsod.mode` | `0` hook not loaded (applies at next boot), `1` loaded but off, `2` logging only, `3` overdrive on | `3` on V1.5.25, otherwise `1` |
-| `persist.ddsod.rise` | Gain for pixels getting brighter, x100 | `50` |
-| `persist.ddsod.fall` | Gain for pixels getting darker, x100 | `70` |
+| `persist.ddsod.rise` | Strength of the correction for pixels getting brighter, as a percentage of the measured table | `100` |
+| `persist.ddsod.fall` | The same for pixels getting darker | `115` |
 | `persist.ddsod.split` | `1` corrects only half of each screen, for side-by-side comparisons | `0` |
 | `persist.ddsod.stats` | `1` logs frame statistics once a second (`logcat -s ddsod`) | `0` |
 
 ## Tuning
 
-The correction is `output = current + gain x (current - previous)` for every pixel, with one gain for brightening and one for darkening. The panel is slower going dark, which is why the fall gain is higher.
+You shouldn't need to. The defaults are what I measured and then checked on film. If your panel behaves differently, there are two strength settings that scale how far the table pushes: `100` is the table as measured, `0` is no correction.
 
 If you see bright fringes on moving edges, lower `persist.ddsod.rise`. If you still see dark trails, raise `persist.ddsod.fall`. Changes are picked up within about a second while the screen is moving.
 
+The fall setting defaults to 115 because the table as measured turned out slightly gentle on falls to dark greys. At 100 the mid grey to dark grey step took 27 ms, and at 115 it takes 13 ms with no undershoot.
+
 There's a test pattern in [test-pattern/](test-pattern/) that flips bands between grey levels and scrolls a block across the screen. Turn on `persist.ddsod.split` and you get corrected and uncorrected halves next to each other, which is how I filmed the comparison above.
 
-Two fixed gains are a simplification. A proper overdrive table has a different value for every start and end level, and that's the obvious next step - it should deal with the overshoot on small steps.
+### Calibrating your own unit
+
+Panels vary, so the table from my unit may not be the best one for yours. Measuring your own takes one slow-motion clip:
+
+1. Switch overdrive off and open [`test-pattern/cal.html`](test-pattern/cal.html) full screen. It's a 9x9 grid where every cell flashes from one grey level to another for a single frame.
+2. Film it in your phone's fastest slow-motion mode, grid filling the frame, phone held still.
+3. Run [`tools/calibrate.py`](tools/calibrate.py) on the clip to get a table, then [`tools/make_lut.py`](tools/make_lut.py) to turn it into `src/lut.h` or a binary file.
+
+The binary file can go straight into the installed module as `/data/adb/modules/ddsod/system/etc/ddsod_lut.bin` and is picked up at the next reboot, so you can try a table without rebuilding anything (reinstalling the module removes it). The steps are written up in [docs/findings.md](docs/findings.md#calibrating-the-table).
+
+If you do calibrate a unit, please share the table. Two or three from different devices would show how much panels really vary.
 
 ## If something goes wrong
 
@@ -122,7 +133,8 @@ Both panels are fixed at 60 Hz, and the panel controller has no overdrive featur
 ## Not tested yet
 
 - Heavy emulators (PS2, Switch) sharing the GPU with the correction.
-- The bottom screen on camera.
+- The bottom screen on camera, and whether it wants its own table.
+- Colours. The table was measured with greys and is applied to red, green and blue separately.
 - Battery life measured over a full discharge, not estimated.
 - DRM-protected video. The module forces the compositor to draw everything on the GPU, and protected video may not like that. If a streaming app shows a black picture, switch the tile off.
 - Other firmware versions and custom ROMs such as GammaOS.
@@ -146,13 +158,13 @@ Both write to `out/`. They run in Git Bash on Windows and should run as they are
 | `src/` | The hook library (`ddsod.c`, `repaint.c`) and the launcher that loads it (`wrapper.c`) |
 | `module/` | Magisk module scripts: installer, boot script, watchdog |
 | `tile/` | The Quick Settings tile app |
-| `test-pattern/` | Test patterns for filming and tuning |
-| `tools/` | Scripts for reading and patching the device tree, and for measuring response from video |
+| `test-pattern/` | Test patterns for filming, tuning and calibrating |
+| `tools/` | Scripts for calibrating the overdrive table, measuring response from video, and reading and patching the device tree |
 | `docs/` | Rooting guide, how it works, and everything I measured |
 
 ## Contributing
 
-Measurements from other units are the most useful thing right now, followed by a proper per-level overdrive table.
+Measurements and tables from other units are the most useful thing right now.
 
 I'd also like to see this end up somewhere better than a Magisk module. Built into a custom ROM's compositor it wouldn't need the preload trick at all, so if you work on GammaOS or anything similar for this device, [docs/findings.md](docs/findings.md) has what you'd need to know and I'm happy to help.
 

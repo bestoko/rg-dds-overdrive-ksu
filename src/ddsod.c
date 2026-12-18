@@ -2,12 +2,15 @@
 //
 // Preloaded into surfaceflinger. Wraps a handful of EGL/GLES entry points so it can
 // recognise the compositor's final per-display render target and, just before the
-// frame's fence is created, rewrite it in place as  out = cur + k * (cur - prev).
-// No extra frame of latency: the corrected pixels go out in the same refresh.
+// frame's fence is created, rewrite it in place: each pixel that changed since the
+// previous frame is replaced by the value from a measured overdrive table (lut.h),
+// indexed by its previous and new level. No extra frame of latency: the corrected
+// pixels go out in the same refresh.
 //
 // persist.ddsod.mode   0 off (not even loaded), 1 loaded/passthrough, 2 log only, 3 overdrive
-// persist.ddsod.rise   gain x100 for brightening transitions (default 50)
-// persist.ddsod.fall   gain x100 for darkening transitions  (default 70)
+// persist.ddsod.rise   strength of the table for brightening pixels, percent (default 100)
+// persist.ddsod.fall   strength of the table for darkening pixels, percent (default 115:
+//                      the table as measured is slightly gentle on falls to dark greys)
 // persist.ddsod.split  1 = correct only half of each screen (side-by-side comparison)
 // persist.ddsod.stats  1 = log frame statistics once a second
 #define _GNU_SOURCE
@@ -24,6 +27,9 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
+#include <fcntl.h>
+
+#include "lut.h"
 
 #define TAG "ddsod"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -31,7 +37,7 @@
 
 static int g_mode = 1;
 static int g_split;
-static float g_rise = 0.5f, g_fall = 0.7f;
+static float g_rise = 1.0f, g_fall = 1.15f;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_logbudget = 400;
 
@@ -42,8 +48,8 @@ static int prop_int(const char *name, int def) {
 }
 static void read_props(void) {
     g_mode = prop_int("persist.ddsod.mode", 1);
-    g_rise = prop_int("persist.ddsod.rise", 50) / 100.0f;
-    g_fall = prop_int("persist.ddsod.fall", 70) / 100.0f;
+    g_rise = prop_int("persist.ddsod.rise", 100) / 100.0f;
+    g_fall = prop_int("persist.ddsod.fall", 115) / 100.0f;
     g_split = prop_int("persist.ddsod.split", 0); // debug: correct only half of each screen
 }
 
@@ -117,7 +123,7 @@ typedef struct {
 } Disp;
 static Disp g_disp[2];
 static EGLContext g_ctx = EGL_NO_CONTEXT;
-static GLuint g_prog, g_vao;
+static GLuint g_prog, g_vao, g_lut;
 static GLint g_uK, g_uSplit;
 static unsigned g_frames, g_qmiss, g_qany;
 
@@ -125,16 +131,23 @@ static const char *VS =
     "#version 300 es\n"
     "void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));"
     " gl_Position=vec4(p*2.0-1.0,0.0,1.0); }\n";
+#define LUT_STR2(x) #x
+#define LUT_STR(x) LUT_STR2(x)
+#define LUT_N_STR LUT_STR(DDSOD_LUT_N)
 static const char *FS =
     "#version 300 es\n"
     "precision highp float;\n"
-    "uniform sampler2D uC; uniform sampler2D uP; uniform vec2 uK; uniform float uSplit; out vec4 o;\n"
+    "uniform sampler2D uC; uniform sampler2D uP; uniform sampler2D uL;\n"
+    "uniform vec2 uK; uniform float uSplit; out vec4 o;\n"
+    "const float N=float(" LUT_N_STR ");\n"
+    "float od(float c,float p){ return texture(uL,vec2(c,p)*((N-1.0)/N)+0.5/N).r; }\n"
     "void main(){ ivec2 xy=ivec2(gl_FragCoord.xy);\n"
     " if(uSplit>0.0 && gl_FragCoord.y>uSplit) discard;\n"
     " vec4 c=texelFetch(uC,xy,0); vec3 p=texelFetch(uP,xy,0).rgb; vec3 d=c.rgb-p;\n"
     " if(all(lessThan(abs(d),vec3(0.003)))) discard;\n"
+    " vec3 t=vec3(od(c.r,p.r),od(c.g,p.g),od(c.b,p.b));\n"
     " vec3 k=mix(vec3(uK.y),vec3(uK.x),step(0.0,d));\n"
-    " o=vec4(clamp(c.rgb+k*d,0.0,1.0),c.a); }\n";
+    " o=vec4(clamp(c.rgb+k*(t-c.rgb),0.0,1.0),c.a); }\n";
 
 static GLuint compile(GLenum type, const char *src) {
     GLuint s = glCreateShader(type);
@@ -149,6 +162,47 @@ static GLuint compile(GLenum type, const char *src) {
         return 0;
     }
     return s;
+}
+
+// The overdrive table as a texture: x = new level, y = previous level. The built-in table
+// can be replaced, without rebuilding, by a raw file of the same size in the module.
+#define LUT_FILE "/system/etc/ddsod_lut.bin"
+static GLuint make_lut(void) {
+    static unsigned char file[DDSOD_LUT_N * DDSOD_LUT_N];
+    const unsigned char *data = ddsod_lut;
+    int fd = open(LUT_FILE, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (read(fd, file, sizeof file) == (ssize_t)sizeof file) { data = file; LOGI("using table from " LUT_FILE); }
+        close(fd);
+    }
+    // Upload with known unpack state, then put the renderer's own state back.
+    GLint al, rl, sp, sr, pbo, tex;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &al);
+    glGetIntegerv(GL_UNPACK_ROW_LENGTH, &rl);
+    glGetIntegerv(GL_UNPACK_SKIP_PIXELS, &sp);
+    glGetIntegerv(GL_UNPACK_SKIP_ROWS, &sr);
+    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &pbo);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+    GLuint t;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, DDSOD_LUT_N, DDSOD_LUT_N, 0, GL_RED, GL_UNSIGNED_BYTE, data);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, al);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, rl);
+    glPixelStorei(GL_UNPACK_SKIP_PIXELS, sp);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS, sr);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)pbo);
+    return t;
 }
 
 static int ensure_program(void) {
@@ -167,10 +221,12 @@ static int ensure_program(void) {
     glUseProgram(p);
     glUniform1i(glGetUniformLocation(p, "uC"), 0);
     glUniform1i(glGetUniformLocation(p, "uP"), 1);
+    glUniform1i(glGetUniformLocation(p, "uL"), 2);
     g_uK = glGetUniformLocation(p, "uK");
     g_uSplit = glGetUniformLocation(p, "uSplit");
     glUseProgram(cur);
     glGenVertexArrays(1, &g_vao);
+    g_lut = make_lut();
     g_prog = p;
     return 1;
 }
@@ -216,7 +272,7 @@ static void overdrive(FboRec *t) {
     if (ctx != g_ctx) return;
 
     // ---- save the state Skia believes it owns
-    GLint dfb, rfb, prog, vao, act, tex0, tex1, smp0, smp1, vp[4];
+    GLint dfb, rfb, prog, vao, act, tex0, tex1, tex2, smp0, smp1, smp2, vp[4];
     GLboolean sc, bl, dp, st, cf, rd, cm[4];
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &dfb);
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
@@ -228,6 +284,9 @@ static void overdrive(FboRec *t) {
     sc = glIsEnabled(GL_SCISSOR_TEST); bl = glIsEnabled(GL_BLEND);
     dp = glIsEnabled(GL_DEPTH_TEST);   st = glIsEnabled(GL_STENCIL_TEST);
     cf = glIsEnabled(GL_CULL_FACE);    rd = glIsEnabled(GL_RASTERIZER_DISCARD);
+    glActiveTexture(GL_TEXTURE2);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex2);
+    glGetIntegerv(GL_SAMPLER_BINDING, &smp2);
     glActiveTexture(GL_TEXTURE1);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
     glGetIntegerv(GL_SAMPLER_BINDING, &smp1);
@@ -272,6 +331,9 @@ static void overdrive(FboRec *t) {
             glActiveTexture(GL_TEXTURE1);
             glBindSampler(1, 0);
             glBindTexture(GL_TEXTURE_2D, d->texP);
+            glActiveTexture(GL_TEXTURE2);
+            glBindSampler(2, 0);
+            glBindTexture(GL_TEXTURE_2D, g_lut);
             if (!d->qpending[q]) glBeginQuery(GL_ANY_SAMPLES_PASSED, d->query[q]);
             glDrawArrays(GL_TRIANGLES, 0, 3);
             if (!d->qpending[q]) { glEndQuery(GL_ANY_SAMPLES_PASSED); d->qpending[q] = 1; }
@@ -287,6 +349,8 @@ static void overdrive(FboRec *t) {
     }
 
     // ---- restore
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, tex2); glBindSampler(2, smp2);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, tex1); glBindSampler(1, smp1);
     glActiveTexture(GL_TEXTURE0);

@@ -1,0 +1,25 @@
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#g{position:absolute;inset:0;border:8px solid #fff;box-sizing:border-box;display:grid;
+ grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,1fr);gap:6px;background:#000;padding:6px}
+#g div{background:#000}</style>
+<div id=g></div>
+<script>
+// Overdrive calibration grid. Turn overdrive OFF before filming this.
+// Row = resting grey level, column = level shown for ONE frame every PERIOD frames.
+// Each cell rests at its row's level and pulses to its column's level, so one slow-motion
+// clip records how far the panel gets in a single frame for every start/drive pair.
+// Cells on the diagonal never change: they are the steady reference for each level.
+const L=[0,32,64,96,128,160,192,224,255], PERIOD=5;
+const g=document.getElementById('g'), cells=[];
+const css=v=>'rgb('+v+','+v+','+v+')';
+for(let r=0;r<9;r++)for(let c=0;c<9;c++){const e=document.createElement('div');
+  e.style.background=css(L[r]); g.appendChild(e); cells.push([e,L[r],L[c]]);}
+let n=0;
+function f(){ const ph=n%PERIOD;
+  if(ph==0) for(const [e,s,d] of cells) { if(s!=d) e.style.background=css(d); }
+  else if(ph==1) for(const [e,s,d] of cells) { if(s!=d) e.style.background=css(s); }
+  n++; requestAnimationFrame(f);}
+requestAnimationFrame(f);
+document.body.onclick=()=>document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+</script>
