@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Moving-object comparison for filming with persist.ddsod.split=1.
+     The same shapes scroll down both halves of the screen, and full-width bars
+     cross the split line, so corrected and uncorrected sit side by side.
+     Mid greys on purpose: that is where the panel is slowest and overdrive helps.
+     ?speed=N sets pixels per frame (default 16). Tap for full screen. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>ddsod motion comparison</title>
+<style>
+html,body{margin:0;height:100%;background:#404040;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d', {alpha:false});
+const SPEED = +(new URLSearchParams(location.search).get('speed') || 16);
+const BG = '#404040', LIGHT = '#b0b0b0', DARK = '#101010', MID = '#808080';
+let W, H, n = 0;
+function size(){ W = c.width = innerWidth * devicePixelRatio | 0; H = c.height = innerHeight * devicePixelRatio | 0; }
+addEventListener('resize', size); size();
+document.body.addEventListener('click', () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen());
+
+function shapes(x0, w, y){           // one half's set of shapes, top edge at y
+  const u = w / 10;
+  g.fillStyle = LIGHT; g.fillRect(x0 + u, y, 2*u, 2*u);                 // light square
+  g.fillStyle = DARK;  g.fillRect(x0 + 4*u, y, 2*u, 2*u);               // dark square
+  g.fillStyle = LIGHT;                                                   // thin lines
+  for (let i = 0; i < 4; i++) g.fillRect(x0 + 7*u, y + i * u * 0.55, 2*u, u * 0.18);
+  g.fillStyle = LIGHT; g.font = 'bold ' + (u*1.1|0) + 'px sans-serif'; g.textBaseline = 'top';
+  g.fillText('RG DDS', x0 + u, y + 2.6*u);
+  g.fillStyle = MID; g.fillRect(x0 + 6*u, y + 2.7*u, 3*u, u);           // mid grey block
+}
+function frame(){
+  g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  const half = W / 2, u = half / 10, period = H + 5*u;
+  const y = (n * SPEED) % period - 4*u;
+  shapes(0, half, y); shapes(half, half, y);
+  // full-width bar that crosses the split line, half a period out of step
+  const yb = ((n * SPEED) + period / 2) % period - u;
+  g.fillStyle = LIGHT; g.fillRect(0, yb, W, u * 0.8);
+  n++; requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
