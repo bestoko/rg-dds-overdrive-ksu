@@ -40,6 +40,8 @@ static sem_t g_sem;
 static atomic_uint g_requests, g_sent, g_failed;
 static atomic_int g_started;
 
+void ddsod_invalidate_displays(void);
+
 static int connect_sf(void) {
     if (g_sf) return 1;
     void *h = dlopen("libbinder_ndk.so", RTLD_NOW);
@@ -101,11 +103,15 @@ static void *worker(void *arg) {
         if (!switched && atomic_load(&g_requests) == 0) continue;
         if (!connect_sf()) { continue; }
         if (switched) {
-            // Everything must be composed on the GPU for the hook to see it.
             int32_t st = sf_call(1008, 1, want);
             LOGI("repaint: force GPU composition=%d -> status %d", want, st);
-            atomic_store(&g_is_forced, want);
-            atomic_fetch_add(&g_requests, 1); // redraw so the change shows at once
+            if (st == 0) {
+                atomic_store(&g_is_forced, want);
+                ddsod_invalidate_displays();
+                atomic_fetch_add(&g_requests, 1);
+            } else {
+                LOGI("repaint: transaction 1008 failed, not switching");
+            }
         }
         if (atomic_exchange(&g_requests, 0) == 0) continue;
         int32_t st = sf_call((uint32_t)prop_int("persist.ddsod.repaint", 1006), 0, 0);

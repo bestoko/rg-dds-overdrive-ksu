@@ -119,13 +119,26 @@ typedef struct {
     GLuint texC, texP, fboC, fboP;
     GLuint query[2];
     int qpending[2], qidx;
-    int still; // consecutive frames known to have no change
+    uint64_t qframe[2];
+    uint64_t frame_id;
+    uint64_t last_draw_frame;
+    int still;
+    int needs_cleanup;
 } Disp;
 static Disp g_disp[2];
 static EGLContext g_ctx = EGL_NO_CONTEXT;
 static GLuint g_prog, g_vao, g_lut;
 static GLint g_uK, g_uSplit;
 static unsigned g_frames, g_qmiss, g_qany;
+
+void ddsod_invalidate_displays(void) {
+    for (int i = 0; i < 2; i++) {
+        g_disp[i].valid = 0;
+        g_disp[i].still = 0;
+        g_disp[i].needs_cleanup = 0;
+        for (int j = 0; j < 2; j++) g_disp[i].qpending[j] = 0;
+    }
+}
 
 static const char *VS =
     "#version 300 es\n"
@@ -145,9 +158,14 @@ static const char *FS =
     " if(uSplit>0.0 && gl_FragCoord.y>uSplit) discard;\n"
     " vec4 c=texelFetch(uC,xy,0); vec3 p=texelFetch(uP,xy,0).rgb; vec3 d=c.rgb-p;\n"
     " if(all(lessThan(abs(d),vec3(0.003)))) discard;\n"
+    " bvec3 ch=greaterThan(abs(d),vec3(0.003));\n"
     " vec3 t=vec3(od(c.r,p.r),od(c.g,p.g),od(c.b,p.b));\n"
     " vec3 k=mix(vec3(uK.y),vec3(uK.x),step(0.0,d));\n"
-    " o=vec4(clamp(c.rgb+k*(t-c.rgb),0.0,1.0),c.a); }\n";
+    " vec3 r=clamp(c.rgb+k*(t-c.rgb),0.0,1.0);\n"
+    " r=mix(c.rgb,r,vec3(ch));\n"
+    " r=mix(r,max(r,c.rgb),step(vec3(0.003),d));\n"
+    " r=mix(r,min(r,c.rgb),step(vec3(0.003),-d));\n"
+    " o=vec4(r,c.a); }\n";
 
 static GLuint compile(GLenum type, const char *src) {
     GLuint s = glCreateShader(type);
@@ -305,16 +323,28 @@ static void overdrive(FboRec *t) {
         r_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, d->fboC);
         glBlitFramebuffer(0, 0, d->w, d->h, 0, 0, d->w, d->h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
-        // Did earlier frames change anything? (non-blocking; results arrive a frame late)
+        // Process pending occlusion queries in frame order so an older
+        // "no change" result cannot hide a newer correction.
         int q = d->qidx;
-        for (int i = 0; i < 2; i++) {
+        int first = 0, second = 1;
+        if (d->qpending[0] && d->qpending[1] && d->qframe[1] < d->qframe[0]) {
+            first = 1; second = 0;
+        }
+        for (int iter = 0; iter < 2; iter++) {
+            int i = iter == 0 ? first : second;
             if (!d->qpending[i]) continue;
             GLuint avail = 0, any = 1;
             glGetQueryObjectuiv(d->query[i], GL_QUERY_RESULT_AVAILABLE, &avail);
             if (!avail) { g_qmiss++; continue; }
             glGetQueryObjectuiv(d->query[i], GL_QUERY_RESULT, &any);
             d->qpending[i] = 0;
-            if (any) { d->still = 0; g_qany++; } else d->still++;
+            if (any) {
+                d->still = 0;
+                g_qany++;
+            } else if (d->qframe[i] >= d->last_draw_frame) {
+                d->still++;
+                d->needs_cleanup = 0;
+            }
         }
 
         if (d->valid) {
@@ -336,11 +366,16 @@ static void overdrive(FboRec *t) {
             glBindTexture(GL_TEXTURE_2D, g_lut);
             if (!d->qpending[q]) glBeginQuery(GL_ANY_SAMPLES_PASSED, d->query[q]);
             glDrawArrays(GL_TRIANGLES, 0, 3);
-            if (!d->qpending[q]) { glEndQuery(GL_ANY_SAMPLES_PASSED); d->qpending[q] = 1; }
+            if (!d->qpending[q]) {
+                glEndQuery(GL_ANY_SAMPLES_PASSED);
+                d->qpending[q] = 1;
+                d->qframe[q] = d->frame_id;
+            }
+            d->last_draw_frame = d->frame_id;
+            d->needs_cleanup = 1;
+            d->frame_id++;
             d->qidx ^= 1;
-            // An overshoot may now be on screen. Make sure another frame follows, until
-            // one is known to have been identical to its predecessor.
-            if (d->still < 1) requested = 1;
+            if (d->needs_cleanup || d->still < 1) requested = 1;
         }
         // cur becomes prev
         GLuint x = d->texC; d->texC = d->texP; d->texP = x;
@@ -498,7 +533,11 @@ EXPORT EGLSyncKHR eglCreateSyncKHR(EGLDisplay dpy, EGLenum type, const EGLint *a
     if (type == EGL_SYNC_NATIVE_FENCE_ANDROID && (++g_frames & 63) == 0) {
         int old = g_mode;
         read_props();
-        if (g_mode != old) { g_logbudget = 400; LOGI("mode %d -> %d", old, g_mode); }
+        if (g_mode != old) {
+            g_logbudget = 400;
+            LOGI("mode %d -> %d", old, g_mode);
+            ddsod_invalidate_displays();
+        }
     }
     if (type == EGL_SYNC_NATIVE_FENCE_ANDROID) { static int started; if (!started) { started = 1; ddsod_start(); } }
     if (g_mode >= 2 && type == EGL_SYNC_NATIVE_FENCE_ANDROID) {
