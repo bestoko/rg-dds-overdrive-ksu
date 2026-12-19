@@ -10,14 +10,6 @@ The test starts on the top display with controls below. Swipe horizontally or wa
 
 <img src="docs/media/en.png" width="600" alt="DDS Shot capture showing the motion test above the English controls">
 
-### Top display comparison
-
-Left — stock response with OD off. Right — Max at 115%. [Download the frameless side-by-side MP4](https://github.com/bestoko/rg-dds-overdrive-ksu/releases/download/V1.0/stock-vs-max.mp4).
-
-[![Top screen recordings with OD off and at 115%](docs/media/comparison.gif)](https://github.com/bestoko/rg-dds-overdrive-ksu/releases/download/V1.0/stock-vs-max.mp4)
-
-Screen recording captures digital frames before the LCD responds. The two runs are aligned by pattern position to show the test at the same speed. To judge ghosting, switch presets on the handheld. Measuring physical response requires an external high-speed camera.
-
 ## Install
 
 1. Check that KernelSU works and prepare a recovery path. Tested with KernelSU Next and Hybrid Mount 6.2.6.
@@ -43,4 +35,4 @@ During SurfaceFlinger composition, the module compares each pixel with its previ
 
 ## Credits
 
-Thanks to [ctyldsley/rg-dds-overdrive](https://github.com/ctyldsley/rg-dds-overdrive) for the original algorithm, calibration and compositor integration, and [Shigarui's fork](https://github.com/Shigarui/rg-dds-overdrive-Shig) for channel corrections. Framed screenshots and frame capture use [DDS Shot](https://github.com/bestoko/DDS-Shot). The upstream [MIT license](LICENSE) is retained.
+Thanks to [ctyldsley/rg-dds-overdrive](https://github.com/ctyldsley/rg-dds-overdrive) for the original algorithm, calibration and compositor integration, and [Shigarui's fork](https://github.com/Shigarui/rg-dds-overdrive-Shig) for channel corrections. Framed screenshots use [DDS Shot](https://github.com/bestoko/DDS-Shot). The upstream [MIT license](LICENSE) is retained.

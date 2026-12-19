@@ -10,14 +10,6 @@
 
 <img src="docs/media/zh.png" width="600" alt="DDS Shot 冰川白双屏实机截图，上屏运动测试，下屏中文调节面板">
 
-### 上屏对比
-
-左边关闭补偿（原厂画面），右边极速 115%。点击动图下载[无壳拼接 MP4](https://github.com/bestoko/rg-dds-overdrive-ksu/releases/download/V1.0/stock-vs-max.mp4)。
-
-[![两次上屏录制，左侧关闭，右侧极速](docs/media/comparison.gif)](https://github.com/bestoko/rg-dds-overdrive-ksu/releases/download/V1.0/stock-vs-max.mp4)
-
-录屏记录的是数字画面，无法拍到液晶实际拖影。两段按图案位置对齐，仅演示相同速度下的测试场景。请在掌机上切换档位观察尾迹，测量响应时间需外部高速相机。
-
 ## 安装
 
 1. 先确认 KernelSU 可用，并准备好安全模式或恢复手段。实测环境为 KernelSU Next 和 Hybrid Mount 6.2.6。
@@ -43,4 +35,4 @@
 
 ## 致谢
 
-感谢原作者 [ctyldsley/rg-dds-overdrive](https://github.com/ctyldsley/rg-dds-overdrive) 的算法、标定表和合成器实现，以及 [Shigarui 的分支](https://github.com/Shigarui/rg-dds-overdrive-Shig) 的通道修正。带壳截图与逐帧采集使用 [DDS Shot](https://github.com/bestoko/DDS-Shot)。保留上游 [MIT 许可](LICENSE)。
+感谢原作者 [ctyldsley/rg-dds-overdrive](https://github.com/ctyldsley/rg-dds-overdrive) 的算法、标定表和合成器实现，以及 [Shigarui 的分支](https://github.com/Shigarui/rg-dds-overdrive-Shig) 的通道修正。带壳截图使用 [DDS Shot](https://github.com/bestoko/DDS-Shot)。保留上游 [MIT 许可](LICENSE)。
