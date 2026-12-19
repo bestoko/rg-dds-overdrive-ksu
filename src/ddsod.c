@@ -4,14 +4,10 @@
 // recognise the compositor's final per-display render target and, just before the
 // frame's fence is created, rewrite it in place: each pixel that changed since the
 // previous frame is replaced by the value from a measured overdrive table (lut.h),
-// indexed by its previous and new level. No extra frame of latency: the corrected
-// pixels go out in the same refresh.
+// indexed by its previous and new level. Synchronous query waits can cost frame time.
 //
-// persist.ddsod.mode   0 off (not even loaded), 1 loaded/passthrough, 2 log only, 3 overdrive
-// persist.ddsod.rise   strength of the table for brightening pixels, percent (default 100)
-// persist.ddsod.fall   strength of the table for darkening pixels, percent (default 115:
-//                      the table as measured is slightly gentle on falls to dark greys)
-// persist.ddsod.split  1 = correct only half of each screen (side-by-side comparison)
+// debug.ddsod.mode   0 off (not even loaded), 1 loaded/passthrough, 2 log only, 3 overdrive
+// debug.ddsod.levels = top * 1000 + bottom, 0..115 each
 // persist.ddsod.stats  1 = log frame statistics once a second
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -35,9 +31,10 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define EXPORT __attribute__((visibility("default")))
 
-static int g_mode = 1;
+#include <stdatomic.h>
+static atomic_int g_mode = 1;
 static int g_split;
-static float g_rise = 1.0f, g_fall = 1.15f;
+static int levels[2];
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_logbudget = 400;
 
@@ -46,11 +43,17 @@ static int prop_int(const char *name, int def) {
     if (__system_property_get(name, v) <= 0) return def;
     return atoi(v);
 }
-static void read_props(void) {
-    g_mode = prop_int("persist.ddsod.mode", 1);
-    g_rise = prop_int("persist.ddsod.rise", 100) / 100.0f;
-    g_fall = prop_int("persist.ddsod.fall", 115) / 100.0f;
-    g_split = prop_int("persist.ddsod.split", 0); // debug: correct only half of each screen
+unsigned ddsod_epoch(void);
+static void read_props(unsigned epoch) {
+    int mode = prop_int("debug.ddsod.mode", 1);
+    g_mode = mode == 3 && (epoch & 1) ? 3 : mode >= 2 ? 2 : 1;
+    int packed = prop_int("debug.ddsod.levels", 75075);
+    int top = packed/1000, bottom = packed%1000;
+    if (top<0 || top>115 || bottom<0 || bottom>115) top=bottom=0;
+    if (levels[0]!=top || levels[1]!=bottom) {
+        LOGI("levels top=%d bottom=%d",top,bottom);
+        levels[0]=top; levels[1]=bottom;
+    }
 }
 
 // ---- real entry points -------------------------------------------------------------
@@ -80,9 +83,9 @@ static void resolve(void) {
 }
 
 __attribute__((constructor)) static void init(void) {
-    read_props();
+    read_props(ddsod_epoch());
     resolve();
-    LOGI("loaded into pid %d, mode=%d rise=%.2f fall=%.2f", getpid(), g_mode, g_rise, g_fall);
+    LOGI("loaded into pid %d, mode=%d", getpid(), g_mode);
 }
 
 // ---- tracking tables ---------------------------------------------------------------
@@ -117,13 +120,8 @@ static int describe(EGLClientBuffer b, int *w, int *h, int *fmt, uint64_t *usage
 typedef struct {
     int w, h, valid;
     GLuint texC, texP, fboC, fboP;
-    GLuint query[2];
-    int qpending[2], qidx;
-    uint64_t qframe[2];
-    uint64_t frame_id;
-    uint64_t last_draw_frame;
+    GLuint query;
     int still;
-    int needs_cleanup;
 } Disp;
 static Disp g_disp[2];
 static EGLContext g_ctx = EGL_NO_CONTEXT;
@@ -131,13 +129,9 @@ static GLuint g_prog, g_vao, g_lut;
 static GLint g_uK, g_uSplit;
 static unsigned g_frames, g_qmiss, g_qany;
 
-void ddsod_invalidate_displays(void) {
-    for (int i = 0; i < 2; i++) {
-        g_disp[i].valid = 0;
-        g_disp[i].still = 0;
-        g_disp[i].needs_cleanup = 0;
-        for (int j = 0; j < 2; j++) g_disp[i].qpending[j] = 0;
-    }
+static unsigned g_wait_us;
+static void invalidate(void) {
+    for (int i=0; i<2; ++i) g_disp[i].valid = g_disp[i].still = 0;
 }
 
 static const char *VS =
@@ -165,6 +159,7 @@ static const char *FS =
     " r=mix(c.rgb,r,vec3(ch));\n"
     " r=mix(r,max(r,c.rgb),step(vec3(0.003),d));\n"
     " r=mix(r,min(r,c.rgb),step(vec3(0.003),-d));\n"
+    " if(all(lessThan(abs(r-c.rgb),vec3(0.5/255.0)))) discard;\n"
     " o=vec4(r,c.a); }\n";
 
 static GLuint compile(GLenum type, const char *src) {
@@ -275,7 +270,7 @@ static Disp *ensure_disp(int w, int h) {
     r_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, d->texC, 0);
     r_glBindFramebuffer(GL_FRAMEBUFFER, d->fboP);
     r_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, d->texP, 0);
-    glGenQueries(2, d->query);
+    glGenQueries(1, &d->query);
     LOGI("display state created %dx%d", w, h);
     return d;
 }
@@ -285,10 +280,22 @@ void ddsod_start(void);
 void ddsod_repaint_stats(unsigned *sent, unsigned *failed);
 
 static void overdrive(FboRec *t) {
+    int i=t->h==1200 ? 0 : 1;
+    static int applied[2]={-1,-1};
+    if (applied[i]!=levels[i]) {
+        applied[i]=levels[i];
+        LOGI("target %dx%d strength=%d",t->w,t->h,levels[i]);
+    }
+    if (!levels[i]) { g_disp[i].valid=0; return; }
     EGLContext ctx = eglGetCurrentContext();
     if (g_ctx == EGL_NO_CONTEXT) g_ctx = ctx;
     if (ctx != g_ctx) return;
 
+    GLint active = 0;
+    glGetQueryiv(GL_ANY_SAMPLES_PASSED, GL_CURRENT_QUERY, &active);
+    if (active) { g_qmiss++; invalidate(); return; }
+    GLboolean dithering = glIsEnabled(GL_DITHER);
+    glDisable(GL_DITHER);
     // ---- save the state Skia believes it owns
     GLint dfb, rfb, prog, vao, act, tex0, tex1, tex2, smp0, smp1, smp2, vp[4];
     GLboolean sc, bl, dp, st, cf, rd, cm[4];
@@ -323,37 +330,14 @@ static void overdrive(FboRec *t) {
         r_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, d->fboC);
         glBlitFramebuffer(0, 0, d->w, d->h, 0, 0, d->w, d->h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
-        // Process pending occlusion queries in frame order so an older
-        // "no change" result cannot hide a newer correction.
-        int q = d->qidx;
-        int first = 0, second = 1;
-        if (d->qpending[0] && d->qpending[1] && d->qframe[1] < d->qframe[0]) {
-            first = 1; second = 0;
-        }
-        for (int iter = 0; iter < 2; iter++) {
-            int i = iter == 0 ? first : second;
-            if (!d->qpending[i]) continue;
-            GLuint avail = 0, any = 1;
-            glGetQueryObjectuiv(d->query[i], GL_QUERY_RESULT_AVAILABLE, &avail);
-            if (!avail) { g_qmiss++; continue; }
-            glGetQueryObjectuiv(d->query[i], GL_QUERY_RESULT, &any);
-            d->qpending[i] = 0;
-            if (any) {
-                d->still = 0;
-                g_qany++;
-            } else if (d->qframe[i] >= d->last_draw_frame) {
-                d->still++;
-                d->needs_cleanup = 0;
-            }
-        }
-
         if (d->valid) {
             glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST);
             glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE);
             r_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, t->fbo);
             glViewport(0, 0, d->w, d->h);
             glUseProgram(g_prog);
-            glUniform2f(g_uK, g_rise, g_fall);
+            float gain=levels[i]*0.01f;
+            glUniform2f(g_uK, gain, gain*1.15f);
             glUniform1f(g_uSplit, g_split ? d->h * 0.5f : 0.0f);
             glBindVertexArray(g_vao);
             glBindSampler(0, 0);
@@ -364,19 +348,21 @@ static void overdrive(FboRec *t) {
             glActiveTexture(GL_TEXTURE2);
             glBindSampler(2, 0);
             glBindTexture(GL_TEXTURE_2D, g_lut);
-            if (!d->qpending[q]) glBeginQuery(GL_ANY_SAMPLES_PASSED, d->query[q]);
+            // Reference implementation: no stale results or outstanding slots.
+            glBeginQuery(GL_ANY_SAMPLES_PASSED, d->query);
             glDrawArrays(GL_TRIANGLES, 0, 3);
-            if (!d->qpending[q]) {
-                glEndQuery(GL_ANY_SAMPLES_PASSED);
-                d->qpending[q] = 1;
-                d->qframe[q] = d->frame_id;
-            }
-            d->last_draw_frame = d->frame_id;
-            d->needs_cleanup = 1;
-            d->frame_id++;
-            d->qidx ^= 1;
-            if (d->needs_cleanup || d->still < 1) requested = 1;
-        }
+            glEndQuery(GL_ANY_SAMPLES_PASSED);
+            GLuint any = 0;
+            struct timespec a,b;
+            clock_gettime(CLOCK_MONOTONIC, &a);
+            glGetQueryObjectuiv(d->query, GL_QUERY_RESULT, &any);
+            clock_gettime(CLOCK_MONOTONIC, &b);
+            unsigned us = (b.tv_sec-a.tv_sec)*1000000L + (b.tv_nsec-a.tv_nsec)/1000L;
+            if (us > g_wait_us) g_wait_us = us;
+            requested = any != 0;
+            d->still = !requested;
+            g_qany += requested;
+        } else requested = 1; // prime once per display after activation
         // cur becomes prev
         GLuint x = d->texC; d->texC = d->texP; d->texP = x;
         x = d->fboC; d->fboC = d->fboP; d->fboP = x;
@@ -404,6 +390,7 @@ static void overdrive(FboRec *t) {
     if (cf) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
     if (rd) glEnable(GL_RASTERIZER_DISCARD); else glDisable(GL_RASTERIZER_DISCARD);
 
+    if (dithering) glEnable(GL_DITHER);
     if (requested) ddsod_request_frame();
 }
 
@@ -485,7 +472,7 @@ EXPORT void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum text
     } else {
         if (slot < 0) for (int j = 0; j < N; j++) if (!g_fbo[j].fbo) { slot = j; break; }
         if (slot >= 0) {
-            g_fbo[slot] = (FboRec){(GLuint)fbo, texture, tr->w, tr->h, is_display_size(tr->w, tr->h)};
+            g_fbo[slot] = (FboRec){(GLuint)fbo, texture, tr->w, tr->h, is_display_size(tr->w, tr->h) && (tr->fmt == 1 || tr->fmt == 2) && !(tr->usage & 0x4000ULL)};
             if (g_fbo[slot].target) g_pending = slot;
             if (g_mode == 2 && g_logbudget > 0) {
                 g_logbudget--;
@@ -530,16 +517,21 @@ EXPORT void glDeleteFramebuffers(GLsizei n, const GLuint *f) {
 
 EXPORT EGLSyncKHR eglCreateSyncKHR(EGLDisplay dpy, EGLenum type, const EGLint *attrs) {
     resolve();
-    if (type == EGL_SYNC_NATIVE_FENCE_ANDROID && (++g_frames & 63) == 0) {
+    if (type == EGL_SYNC_NATIVE_FENCE_ANDROID) {
+        ++g_frames;
+        static unsigned seen;
+        unsigned epoch = ddsod_epoch();
         int old = g_mode;
-        read_props();
-        if (g_mode != old) {
+        read_props(epoch);
+        if (g_mode != old || seen != epoch) {
+            seen = epoch;
             g_logbudget = 400;
             LOGI("mode %d -> %d", old, g_mode);
-            ddsod_invalidate_displays();
+            invalidate();
         }
     }
     if (type == EGL_SYNC_NATIVE_FENCE_ANDROID) { static int started; if (!started) { started = 1; ddsod_start(); } }
+    if (g_mode < 2 && type == EGL_SYNC_NATIVE_FENCE_ANDROID) g_pending = -1;
     if (g_mode >= 2 && type == EGL_SYNC_NATIVE_FENCE_ANDROID) {
         int p = g_pending;
         g_pending = -1;
@@ -555,9 +547,9 @@ EXPORT EGLSyncKHR eglCreateSyncKHR(EGLDisplay dpy, EGLenum type, const EGLint *a
                 if (ts.tv_sec != last) {
                     if (prop_int("persist.ddsod.stats", 0)) {
                         unsigned sent, failed; ddsod_repaint_stats(&sent, &failed);
-                        LOGI("stats: top=%u bottom=%u frames, repaint sent=%u failed=%u, still=%d/%d, changed=%u qmiss=%u, glerr=0x%x",
-                             n[0], n[1], sent, failed, g_disp[0].still, g_disp[1].still, g_qany, g_qmiss, glGetError());
-                        g_qany = g_qmiss = 0;
+                        LOGI("stats: top=%u bottom=%u frames, repaint sent=%u failed=%u, still=%d/%d, changed=%u qmiss=%u, max_wait_us=%u",
+                             n[0], n[1], sent, failed, g_disp[0].still, g_disp[1].still, g_qany, g_qmiss, g_wait_us);
+                        g_qany = g_qmiss = g_wait_us = 0;
                     }
                     last = ts.tv_sec; n[0] = n[1] = 0;
                 }

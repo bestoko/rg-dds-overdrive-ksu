@@ -40,7 +40,7 @@ static sem_t g_sem;
 static atomic_uint g_requests, g_sent, g_failed;
 static atomic_int g_started;
 
-void ddsod_invalidate_displays(void);
+
 
 static int connect_sf(void) {
     if (g_sf) return 1;
@@ -53,7 +53,7 @@ static int connect_sf(void) {
     p_transact = dlsym(h, "AIBinder_transact");
     p_writeInt32 = dlsym(h, "AParcel_writeInt32");
     p_parcelDelete = dlsym(h, "AParcel_delete");
-    if (!p_checkService || !p_classDefine || !p_associate || !p_prepare || !p_transact || !p_parcelDelete) {
+    if (!p_checkService || !p_classDefine || !p_associate || !p_prepare || !p_writeInt32 || !p_transact || !p_parcelDelete) {
         LOGI("repaint: binder symbols missing");
         return 0;
     }
@@ -84,7 +84,8 @@ static int prop_int(const char *name, int def) {
     return atoi(v);
 }
 
-static atomic_int g_is_forced;
+static atomic_uint epoch;
+unsigned ddsod_epoch(void) { return atomic_load(&epoch); }
 
 static void *worker(void *arg) {
     (void)arg;
@@ -98,23 +99,28 @@ static void *worker(void *arg) {
         if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
         sem_timedwait(&g_sem, &ts);
         while (sem_trywait(&g_sem) == 0) {} // coalesce
-        int want = prop_int("persist.ddsod.mode", 1) >= 3;
-        int switched = want != atomic_load(&g_is_forced);
+        int want = prop_int("debug.ddsod.mode", 1) == 3 &&
+                   prop_int("debug.ddsod.armed", 0) == 1 &&
+                   prop_int("debug.sf.disable_client_composition_cache", 0) == 1;
+        static int last_levels = -1;
+        int levels = prop_int("debug.ddsod.levels",75075);
+        if (want && levels != last_levels) atomic_fetch_add(&g_requests,1);
+        last_levels = levels;
+        int switched = want != (int)(ddsod_epoch() & 1);
         if (!switched && atomic_load(&g_requests) == 0) continue;
         if (!connect_sf()) { continue; }
         if (switched) {
             int32_t st = sf_call(1008, 1, want);
             LOGI("repaint: force GPU composition=%d -> status %d", want, st);
             if (st == 0) {
-                atomic_store(&g_is_forced, want);
-                ddsod_invalidate_displays();
+                atomic_fetch_add(&epoch, 1);
                 atomic_fetch_add(&g_requests, 1);
             } else {
                 LOGI("repaint: transaction 1008 failed, not switching");
             }
         }
         if (atomic_exchange(&g_requests, 0) == 0) continue;
-        int32_t st = sf_call((uint32_t)prop_int("persist.ddsod.repaint", 1006), 0, 0);
+        int32_t st = sf_call(1006, 0, 0);
         atomic_fetch_add(&g_sent, 1);
         if (st != 0) { if (atomic_fetch_add(&g_failed, 1) < 3) LOGI("repaint: request failed, status %d", st); }
     }
@@ -130,7 +136,7 @@ static void start(void) {
     }
 }
 
-// Starts the helper thread; it follows persist.ddsod.mode by itself from then on.
+// Starts the helper thread; it follows debug.ddsod.mode by itself from then on.
 void ddsod_start(void) { start(); }
 
 void ddsod_request_frame(void) {

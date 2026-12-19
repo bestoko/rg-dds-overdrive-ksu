@@ -1,5 +1,3 @@
 #!/system/bin/sh
-# Runs when the module is removed. Clears the module's settings.
-for p in mode rise fall split stats repaint; do
-  resetprop -p --delete persist.ddsod.$p 2>/dev/null
-done
+pm uninstall io.toko.ddsod >/dev/null 2>&1
+exit 0

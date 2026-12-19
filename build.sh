@@ -19,9 +19,10 @@ mkdir -p out
 
 # Stage the module: scripts from module/, binaries from out/. The device's own compositor
 # is copied in on the device at install time (see module/customize.sh), never shipped here.
-STAGE=out/module
+STAGE=out/webui-module
 mkdir -p "$STAGE/system/bin" "$STAGE/system/lib64" "$STAGE/META-INF/com/google/android"
-cp module/module.prop module/customize.sh module/post-fs-data.sh module/service.sh \
+cp -R module/webroot "$STAGE/"
+cp module/panel.apk module/session.sh LICENSE WEBUI.md module/control.sh module/module.prop module/customize.sh module/post-fs-data.sh module/service.sh \
    module/uninstall.sh module/sepolicy.rule "$STAGE/"
 cp module/META-INF/com/google/android/update-binary module/META-INF/com/google/android/updater-script \
    "$STAGE/META-INF/com/google/android/"

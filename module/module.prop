@@ -1,6 +1,6 @@
 id=ddsod
-name=RG DDS Overdrive
-version=v0.2.3
-versionCode=5
-author=ctyldsley
-description=System-wide LCD overdrive for the Anbernic RG DDS, applied inside SurfaceFlinger with no added latency.
+name=DDS Overdrive · 双屏响应调节
+version=V1.0
+versionCode=1000
+author=Toko
+description=RG DDS V1.6.27 · 双屏拖影测试与实时调节 / Dual-screen overdrive & motion test · Hybrid Mount

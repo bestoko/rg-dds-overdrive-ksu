@@ -1,8 +1,7 @@
-# RG DDS Overdrive - Magisk module installer.
-# Sourced by Magisk's module installer; $MODPATH is where the module is being unpacked.
-
-TESTED_FW="V1.5.25"
-
+[ "$KSU" = true ] || abort "! KernelSU required"
+[ "$(getprop ro.build.display.id)" = V1.6.27 ] || abort "! Requires V1.6.27"
+M=/data/adb/modules/hybrid_mount
+[ -f "$M/module.prop" ] && [ ! -f "$M/disable" ] && [ ! -f "$M/remove" ] || abort "! Enable Hybrid Mount first"
 [ "$(getprop ro.product.model)" = "RG DDS" ] || abort "! This module is only for the Anbernic RG DDS"
 [ "$ARCH" = "arm64" ] || abort "! Unsupported architecture: $ARCH"
 
@@ -25,17 +24,5 @@ set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 
-FW=$(getprop ro.build.display.id)
-echo "$FW" > "$MODPATH/firmware"   # post-fs-data.sh logs it if this changes
-if [ -z "$(getprop persist.ddsod.mode)" ]; then
-  setprop persist.ddsod.mode 3
-  ui_print "- Overdrive will be ON after the reboot"
-  if [ "$FW" != "$TESTED_FW" ]; then
-    ui_print "- Note: firmware $FW has not been tested (only $TESTED_FW has)."
-    ui_print "  If the picture looks wrong, use the off switch below."
-  fi
-else
-  ui_print "- Keeping your existing setting (mode $(getprop persist.ddsod.mode))"
-fi
-ui_print "- Off switch at any time: su -c setprop persist.ddsod.mode 1"
-ui_print "- Reboot to finish"
+[ "$(sha256sum "$REAL" | cut -d ' ' -f1)" = 96f06b1d86e14d99b8c2854aac94ec83494bc970091b9b023a6fa960e0da0df2 ] || abort "! Unexpected SurfaceFlinger build"
+ui_print "- Open WebUI after reboot. Both panels default to 75%, master off."

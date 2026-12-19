@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#10151c;color:#f0f5fc;font:3.4vh system-ui,sans-serif;overflow:hidden}
+[hidden]{display:none!important}
+main{height:100vh;display:flex;flex-direction:column;padding:3vh 3.5vw;justify-content:space-between}
+header,footer,.row,nav{display:flex;align-items:center;gap:1.2vw}
+.spacer{flex:1}strong{font-size:4.4vh}button{font:inherit;font-weight:550;border:0;border-radius:2vh;color:inherit;background:#273341;padding:0 1.9vw;height:9vh;white-space:nowrap}
+small,footer{color:#aabace;font-size:2.85vh}button.active,#save,#yes{background:var(--ink,#7ce8c5);color:#0a2022}
+.focus{outline:.55vh solid #fff;outline-offset:.48vh}
+article{border-radius:3vh;background:#1b2531;padding:1.7vh 2vw;--ink:#79e4c2}
+article+article{--ink:#8cbfff}
+output{color:var(--ink);font-weight:bold;font-size:4.7vh;width:12vw;text-align:right}
+input{flex:1;min-width:0;accent-color:var(--ink);height:9vh;margin:0 1.2vw}
+nav{margin-top:1vh}nav button{flex:1;font-size:3.05vh;height:8.5vh}
+#message{font-size:2.95vh;color:#b7c9db}#chart{touch-action:none;width:100%;height:64vh;border-radius:2vh}
+#test header small{letter-spacing:.35vh;color:#7ce8c5}#test footer button{height:10vh;min-width:9vw}
+#shade{position:fixed;inset:0;background:#000a;display:grid;place-items:center}
+#dialog{background:#202d3b;border-radius:4vh;padding:6vh;min-width:53vw;text-align:center}
+#dialog .row{justify-content:center;margin-top:5vh}#dialog button{min-width:15vw}
+#hint{position:fixed;left:50%;bottom:7vh;transform:translateX(-50%);padding:2.5vh 4vw;border-radius:5vh;background:#fff;color:#121b23;white-space:nowrap}
+nav button{height:11.3vh;padding:0;line-height:1.15}
+nav button small{display:block;margin-top:.55vh;color:inherit;opacity:.82;font-size:2.55vh}
+#guideBox{position:fixed;inset:0;background:#10151c;padding:3vh 4vw;z-index:2}
+#table>div{display:grid;grid-template-columns:19% 13% 1fr;align-items:center;border-bottom:1px solid #324353;height:10.8vh;font-size:3.2vh}
+#table b{color:#8ae7ce}#table>div:last-child b{color:#ffc684}
+#note{font-size:3.1vh;line-height:1.5;color:#c3d3e3;margin-top:3vh}
+#guide{color:#91ebce}
+</style>
+<main id="controls" hidden>
+<header><strong id="title"></strong><span class="spacer"></span><button id="guide"></button><button id="language"></button><button id="swap"></button><button id="master"></button></header>
+<article><div class="row"><b id="name1"></b><input type="range" min="0" max="115" id="r1"><output id="o1"></output></div><nav id="p1"></nav></article>
+<article><div class="row"><b id="name2"></b><input type="range" min="0" max="115" id="r2"><output id="o2"></output></div><nav id="p2"></nav></article>
+<div class="row"><span id="message"></span><span class="spacer"></span><button id="reset"></button><button id="save"></button></div>
+<footer id="help"></footer></main>
+<main id="test" hidden>
+<header><small>DDS / OD</small><strong id="testname"></strong><span class="spacer"></span><b id="level"></b><button id="exit"></button></header>
+<canvas id="chart"></canvas>
+<footer><span id="drag"></span><span class="spacer"></span><button id="slower">−</button><b id="speed"></b><button id="faster">+</button><button id="play"></button></footer>
+</main>
+<div id="guideBox" hidden><header><strong id="guideTitle"></strong><span class="spacer"></span><button id="back"></button></header><div id="table"></div><div id="note"></div></div>
+<div id="shade" hidden><div id="dialog"><strong id="ask"></strong><div class="row"><button id="no"></button><button id="yes"></button></div></div></div>
+<div id="hint" hidden></div>
+<script src="app.js"></script></html>
