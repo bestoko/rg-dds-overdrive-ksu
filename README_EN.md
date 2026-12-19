@@ -10,6 +10,12 @@ The test starts on the top display with controls below. Swipe horizontally or wa
 
 <img src="docs/media/en.png" width="600" alt="DDS Shot capture showing the motion test above the English controls">
 
+## Top screen ghosting comparison
+
+[Download the camera footage (MP4, 125 MB)](https://github.com/bestoko/rg-dds-overdrive-ksu/releases/download/V1.0/RG-DDS-Overdrive-Top-Display-1080p120.mp4)
+
+Filmed on an iPhone 16 Pro Max at 1080p and 120 fps for about 23 seconds. **The first 10 seconds** show the stock RG DDS top screen with overdrive off. **At about 00:10**, Max (115%) is enabled for the remaining 13 seconds. Try slow playback to compare the trails behind the moving blocks.
+
 ## Install
 
 1. Check that KernelSU works and prepare a recovery path. Tested with KernelSU Next and Hybrid Mount 6.2.6.

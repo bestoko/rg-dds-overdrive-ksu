@@ -10,6 +10,12 @@
 
 <img src="docs/media/zh.png" width="600" alt="DDS Shot 冰川白双屏实机截图，上屏运动测试，下屏中文调节面板">
 
+## 上屏拖影实拍对比
+
+[下载实拍视频（MP4，约 125 MB）](https://github.com/bestoko/rg-dds-overdrive-ksu/releases/download/V1.0/RG-DDS-Overdrive-Top-Display-1080p120.mp4)
+
+使用 iPhone 16 Pro Max 以 1080p、120 帧/秒拍摄 RG DDS 上屏，全长约 23 秒。**前 10 秒**关闭拖影补偿，展示原厂效果。**约 00:10 起**开启极速档（115%），持续约 13 秒。建议慢放，对比移动色块边缘的拖尾。
+
 ## 安装
 
 1. 先确认 KernelSU 可用，并准备好安全模式或恢复手段。实测环境为 KernelSU Next 和 Hybrid Mount 6.2.6。
